@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>大腦體操 - 數字序列排列 桌遊產生器</title>
+    
+    <!-- 引入 PDF 轉換套件 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        :root {
+            --primary-color: #059669; /* Emerald 600 */
+            --primary-hover: #047857; /* Emerald 700 */
+            --dark-color: #064e3b;    /* Emerald 900 */
+            --bg-color: #f0fdf4;      /* Emerald 50 */
+            --accent-color: #dc2626;  /* Red 600 */
+            --card-bg: #ffffff;
+        }
+
+        body { 
+            font-family: "PingFang TC", "Microsoft JhengHei", Arial, sans-serif; 
+            background: var(--bg-color); 
+            margin: 0; 
+            padding: 0;
+            color: #334155;
+        }
+        
+        .top-banner { background: var(--primary-color); height: 5px; width: 100%; }
+
+        /* --- 控制面板 --- */
+        .controls {
+            background: white; 
+            padding: 20px; 
+            border-radius: 0 0 16px 16px; 
+            box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+            max-width: 950px; 
+            margin: 0 auto 20px auto; 
+        }
+        
+        .controls h2 { margin: 0 0 12px 0; color: var(--dark-color); font-size: 1.5rem; display: flex; align-items: center; gap: 8px;}
+
+        .designer-info {
+            background: #ecfdf5; padding: 12px 16px; border-radius: 8px; font-size: 0.95rem;
+            color: #065f46; margin-bottom: 20px; border-left: 4px solid var(--primary-color);
+            line-height: 1.6;
+        }
+
+        .control-grid { display: grid; gap: 15px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+        .control-group { display: flex; flex-direction: column; }
+        label { font-weight: bold; margin-bottom: 6px; color: #475569; font-size: 0.9rem; }
+        input, select { padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; }
+        input:focus, select:focus { outline: none; border-color: var(--primary-color); box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.2); }
+
+        .btn-group { grid-column: 1 / -1; display: flex; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+        button { flex: 1; min-width: 140px; padding: 14px; border: none; border-radius: 10px; font-size: 16px; font-weight: bold; cursor: pointer; color: white; transition: all 0.2s; }
+        button:hover { filter: brightness(1.1); transform: translateY(-1px); }
+        .gen-btn { background: var(--primary-color); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.2);}
+        .print-btn { background: #475569; }
+        .pdf-btn { background: #ea580c; }
+
+        /* 訊息提示框 */
+        #msgBox {
+            display: none; padding: 12px; border-radius: 8px; margin-bottom: 15px;
+            text-align: center; font-weight: bold; font-size: 15px;
+        }
+
+        /* Loading 遮罩 */
+        #loadingOverlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.8); z-index: 9999; 
+            justify-content: center; align-items: center; flex-direction: column;
+        }
+        .spinner {
+            border: 6px solid #f3f3f3; border-top: 6px solid var(--primary-color);
+            border-radius: 50%; width: 50px; height: 50px; animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* --- 響應式 A4 預覽區 --- */
+        .preview-area { width: 100%; overflow-x: hidden; display: flex; flex-direction: column; align-items: center; padding-bottom: 40px; }
+        .sheet-scaler { transform-origin: top center; margin-bottom: 20px; }
+
+        .sheet {
+            background: white; 
+            width: 210mm; 
+            height: 297mm; 
+            padding: 10mm 12mm; 
+            box-sizing: border-box; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1); 
+            display: flex; 
+            flex-direction: column; 
+            position: relative;
+        }
+
+        .sheet-header { border-bottom: 3px double var(--primary-color); padding-bottom: 4px; margin-bottom: 12px; }
+        .sheet-title { text-align: center; font-size: 18pt; font-weight: 900; color: #0f172a; margin-bottom: 4px; letter-spacing: 2px; }
+        .sheet-info { display: flex; justify-content: space-between; font-size: 10.5pt; font-weight: bold; color: #334155; }
+
+        /* --- 數字實體牌卡網格 (第一頁 1-5) --- */
+        .number-cards-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            grid-auto-rows: minmax(100px, 1fr);
+            gap: 15px;
+            flex-grow: 1;
+            min-height: 0;
+        }
+
+        .num-card-large {
+            border: 3px dashed #94a3b8;
+            border-radius: 16px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 100pt;
+            font-weight: bold;
+            color: var(--primary-color);
+            background: #ffffff;
+            box-shadow: 2px 2px 8px rgba(0,0,0,0.05);
+            position: relative;
+        }
+
+        .num-card-large::after {
+            content: "剪下此卡";
+            position: absolute;
+            bottom: 15px;
+            font-size: 12pt;
+            color: #94a3b8;
+            font-weight: normal;
+        }
+
+        /* --- 橫式題目卡網格系統 (2x5 排列) --- */
+        .question-cards-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: repeat(5, 1fr);
+            gap: 15px;
+            flex-grow: 1;
+            min-height: 0;
+        }
+
+        /* 橫向單張題卡設計 */
+        .q-card {
+            border: 2px dashed #64748b;
+            border-radius: 12px;
+            padding: 10px; /* 縮小內距以容納5個數字 */
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: #ffffff;
+            position: relative;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.03);
+        }
+
+        .q-card-header {
+            position: absolute;
+            top: 6px;
+            left: 10px;
+            font-size: 10pt; /* 標題稍微縮小 */
+            font-weight: bold;
+            color: #64748b;
+        }
+
+        .q-seq {
+            display: flex;
+            gap: 10px; /* 放寬卡片間距 */
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            margin-top: 18px; /* 避開標題 */
+        }
+
+        .q-num {
+            width: 54px; /* 放大寬度 */
+            height: 72px; /* 放大高度 */
+            border: 2px solid #1e293b;
+            border-radius: 8px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 26pt; /* 放大基本數字字體 */
+            font-weight: bold;
+            color: #1e293b;
+            background: #f8fafc;
+            box-shadow: 2px 2px 0px #cbd5e1;
+            text-align: center;
+            padding: 0; /* 移除左右 padding 釋放空間 */
+        }
+
+        .sheet-footer { 
+            display: flex; justify-content: space-between; font-size: 8.5pt; color: #64748b; 
+            margin-top: 12px; padding-top: 6px; border-top: 1px solid #e2e8f0;
+        }
+
+        #hidden-capture { position: fixed; left: -5000px; width: 210mm; }
+
+        @media print {
+            .no-print { display: none; }
+            body { background: white; margin: 0; padding: 0;}
+            .sheet-scaler { transform: none !important; height: auto !important; margin: 0; }
+            .sheet { box-shadow: none; page-break-after: always; padding: 10mm 12mm; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="top-banner no-print"></div>
+
+<div class="controls no-print">
+    <h2>🧩 桌遊產生器：認知轉換排列</h2>
+    <div style="font-weight: bold; margin-bottom: 12px; font-size: 1.1rem;">
+        <a href="https://www.facebook.com/profile.php?id=100063748491881" target="_blank" style="color: var(--primary-color); text-decoration: none;">設計者：鍾孟修 職能治療師</a>
+    </div>
+    <div class="designer-info">
+        <b>遊戲準備：</b>請根據玩家人數，列印對應份數的「1~5 數字實體牌卡」（第一頁）並剪下，每位玩家發放一組。<br>
+        <b>單人玩法：</b>玩家抽取題目卡，將題目上的資訊轉換為實際數值後，由左至右排出正確順序。<br>
+        <b style="color: var(--accent-color);">團體競賽：</b>由主持人統一翻開一張題目卡，大家同時開始解碼排列，<b>最先排完正確順序並按下「桌鈴」的玩家獲勝！</b>（加入桌鈴可大幅提升遊戲的刺激感與反應訓練喔！）
+    </div>
+
+    <div id="msgBox"></div>
+
+    <div class="control-grid">
+        <div class="control-group">
+            <label>📝 牌卡標題</label>
+            <input type="text" id="titleInput" value="認知轉換排列挑戰">
+        </div>
+        <div class="control-group">
+            <label>🔢 題目長度 (1~5張牌)</label>
+            <select id="seqLength">
+                <option value="3">3 個數字 (初階)</option>
+                <option value="4" selected>4 個數字 (中階)</option>
+                <option value="5">5 個數字 (高階全上)</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label>🧠 出題模式 (動腦方式)</label>
+            <select id="qMode">
+                <option value="direct">直接數字 (最直覺的對應)</option>
+                <option value="dice">骰子點數 (數量空間辨識)</option>
+                <option value="math">簡易算式 (心算工作記憶)</option>
+                <option value="mixed" selected>混合大腦體操 (最燒腦！頻繁切換認知)</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label>📄 產生題目卡頁數 (每頁 10 題)</label>
+            <input type="number" id="pageCount" value="1" min="1" max="10">
+        </div>
+    </div>
+
+    <div class="btn-group">
+        <button class="gen-btn" onclick="startGeneration()">✨ 產生桌遊題卡</button>
+        <button class="print-btn" onclick="window.print()">🖨️ 直接列印</button>
+        <button class="pdf-btn" id="pdfBtn" onclick="downloadPDF()">📱 下載 PDF</button>
+    </div>
+</div>
+
+<div id="loadingOverlay">
+    <div class="spinner"></div>
+    <div style="margin-top: 20px; font-weight: bold; font-size: 18px; color: var(--primary-color);" id="loadingText">正在隨機生成序列排列...</div>
+</div>
+
+<div class="preview-area" id="output"></div>
+<div id="hidden-capture"></div>
+
+<script>
+    // --- 核心邏輯演算法 ---
+
+    // 洗牌演算法 (Fisher-Yates)
+    function shuffleArray(array) {
+        let newArr = [...array];
+        for (let i = newArr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [newArr[i], newArr[j]] = [newArr[j], newArr[i]];
+        }
+        return newArr;
+    }
+
+    // 產生單一序列題目 (現在只有 1-5)
+    function generateSequence(length) {
+        const baseNumbers = [1, 2, 3, 4, 5];
+        return shuffleArray(baseNumbers).slice(0, length);
+    }
+
+    // 根據選擇的模式，將原本的數字轉換為顯示的 HTML
+    function getDisplayValue(num, mode) {
+        const diceSymbols = ['⚀', '⚁', '⚂', '⚃', '⚄'];
+        // 預設 1~5 數字的多種簡易加減法組合
+        const mathEquations = {
+            1: ['2-1', '3-2', '4-3', '5-4'],
+            2: ['1+1', '3-1', '4-2', '5-3'],
+            3: ['1+2', '2+1', '4-1', '5-2'],
+            4: ['1+3', '2+2', '3+1', '5-1'],
+            5: ['1+4', '2+3', '3+2', '4+1']
+        };
+
+        let currentMode = mode;
+        // 如果是混合模式，針對這個單一數字隨機抽籤決定顯示方式
+        if (mode === 'mixed') {
+            const modes = ['direct', 'dice', 'math'];
+            currentMode = modes[Math.floor(Math.random() * modes.length)];
+        }
+
+        if (currentMode === 'direct') {
+            return num;
+        } 
+        else if (currentMode === 'dice') {
+            // 骰子字體再次放大，並微調位置以達到最佳視覺友善
+            return `<span style="font-size: 46pt; line-height: 1; display: block; margin-top: -6px; color: #0f172a;">${diceSymbols[num-1]}</span>`;
+        } 
+        else if (currentMode === 'math') {
+            // 算式字體放大
+            let eq = mathEquations[num][Math.floor(Math.random() * mathEquations[num].length)];
+            return `<span style="font-size: 16pt;">${eq}</span>`;
+        }
+    }
+
+    function showMessage(text, type = 'error') {
+        const msgBox = document.getElementById('msgBox');
+        msgBox.innerText = text;
+        msgBox.style.display = 'block';
+        msgBox.style.backgroundColor = type === 'error' ? '#fee2e2' : '#d1fae5';
+        msgBox.style.color = type === 'error' ? '#b91c1c' : '#065f46';
+        setTimeout(() => msgBox.style.display = 'none', 3000);
+    }
+
+    // --- UI 渲染邏輯 ---
+
+    async function startGeneration() {
+        const seqLength = parseInt(document.getElementById('seqLength').value);
+        const qMode = document.getElementById('qMode').value;
+        const pages = Math.max(1, parseInt(document.getElementById('pageCount').value) || 1);
+        const output = document.getElementById('output');
+        const overlay = document.getElementById('loadingOverlay');
+        const title = document.getElementById('titleInput').value || "認知轉換排列挑戰";
+        
+        output.innerHTML = '';
+        overlay.style.display = 'flex';
+
+        // 讓 UI 有時間渲染 Loading 畫面
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        try {
+            // 1. 先渲染第一頁：實體數字牌卡 (1-5)
+            output.appendChild(renderNumberCardsPage(title));
+
+            // 2. 批次產生並渲染題目卡頁面
+            const puzzlesPerPage = 10; // 一頁 2x5 = 10 題
+            
+            for (let p = 0; p < pages; p++) {
+                let pagePuzzles = [];
+                for (let i = 0; i < puzzlesPerPage; i++) {
+                    pagePuzzles.push(generateSequence(seqLength));
+                }
+                
+                let startIndex = p * puzzlesPerPage + 1;
+                output.appendChild(renderQuestionPage(title, pagePuzzles, p + 1, startIndex, qMode));
+            }
+            
+            updateScale();
+            showMessage(`✨ 成功產生 1 頁數字牌卡與 ${pages} 頁題目卡！`, "success");
+
+        } catch (error) {
+            console.error(error);
+            showMessage("產生過程發生錯誤，請重試。", "error");
+        } finally {
+            overlay.style.display = 'none';
+        }
+    }
+
+    // 渲染第一頁：剪裁用的實體數字牌卡 (1-5)
+    function renderNumberCardsPage(title) {
+        const scaler = document.createElement('div');
+        scaler.className = 'sheet-scaler';
+        const sheet = document.createElement('div');
+        sheet.className = 'sheet';
+
+        // 只產生 1 到 5 號卡片
+        const cardsHTML = [1, 2, 3, 4, 5].map(num => `
+            <div class="num-card-large">${num}</div>
+        `).join('');
+
+        sheet.innerHTML = `
+            <div class="sheet-header">
+                <div class="sheet-title">${title} - 玩家數字牌卡 (1-5)</div>
+                <div class="sheet-info">
+                    <span>遊戲配件：請沿著虛線將以下 5 張數字牌剪下，交給玩家排列使用。</span>
+                </div>
+            </div>
+            
+            <div class="number-cards-grid">
+                ${cardsHTML}
+            </div>
+
+            <div class="sheet-footer">
+                <span>配件卷 - 第 1 頁</span>
+                <span>設計者：鍾孟修 職能治療師</span>
+            </div>
+        `;
+        scaler.appendChild(sheet);
+        return scaler;
+    }
+
+    // 渲染題目卡頁面
+    function renderQuestionPage(title, puzzles, pageNum, startIndex, qMode) {
+        const scaler = document.createElement('div');
+        scaler.className = 'sheet-scaler';
+        const sheet = document.createElement('div');
+        sheet.className = 'sheet';
+
+        const cardsHTML = puzzles.map((sequence, idx) => {
+            let pid = startIndex + idx;
+            // 根據選擇的出題模式，轉換陣列內容
+            let numsHTML = sequence.map(n => `<div class="q-num">${getDisplayValue(n, qMode)}</div>`).join('');
+
+            return `
+                <div class="q-card">
+                    <div class="q-card-header">題目 #${pid}</div>
+                    <div class="q-seq">
+                        ${numsHTML}
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        // 動態說明文字
+        let instructionStr = "任務：請玩家解碼卡片上的資訊，由左至右用實體牌卡排出正確數字順序！";
+        if (qMode === 'direct') instructionStr = "任務：請玩家觀察卡片上的數字，由左至右用實體牌卡排出相同的順序！";
+        if (qMode === 'dice') instructionStr = "任務：請點算骰子數量，並轉換成對應的實體數字牌排列出來！";
+        if (qMode === 'math') instructionStr = "任務：請先計算出框格內的數學答案，再使用實體數字牌排列！";
+
+        sheet.innerHTML = `
+            <div class="sheet-header">
+                <div class="sheet-title">${title} - 橫向題目卡</div>
+                <div class="sheet-info">
+                    <span>${instructionStr}</span>
+                </div>
+            </div>
+            
+            <div class="question-cards-grid">
+                ${cardsHTML}
+            </div>
+
+            <div class="sheet-footer">
+                <span>題目卷 - 第 ${pageNum + 1} 頁</span> <!-- 頁數+1 是因為第一頁是數字牌 -->
+                <span>設計者：鍾孟修 職能治療師</span>
+            </div>
+        `;
+        scaler.appendChild(sheet);
+        return scaler;
+    }
+
+    function updateScale() {
+        const previewArea = document.querySelector('.preview-area');
+        if (!previewArea) return;
+        
+        const containerWidth = previewArea.clientWidth - 40;
+        const scalers = document.querySelectorAll('.sheet-scaler');
+        if (scalers.length === 0) return;
+        
+        const sheetWidth = 210 * 3.7795; 
+        let scale = containerWidth / sheetWidth;
+        if (scale > 1) scale = 1; 
+        
+        scalers.forEach(s => {
+            s.style.transform = `scale(${scale})`;
+            s.style.height = (297 * 3.7795 * scale) + "px";
+        });
+    }
+
+    async function downloadPDF() {
+        const { jsPDF } = window.jspdf;
+        const btn = document.getElementById('pdfBtn');
+        const sheets = document.querySelectorAll('.sheet');
+        const hidden = document.getElementById('hidden-capture');
+        
+        if (sheets.length === 0) {
+            showMessage("請先點擊「產生桌遊題卡」再下載 PDF", "error");
+            return;
+        }
+        
+        btn.disabled = true;
+        btn.innerText = "⏳ 準備轉換 PDF...";
+        document.getElementById('loadingOverlay').style.display = 'flex';
+        document.getElementById('loadingText').innerText = "正在為您繪製高畫質 PDF，請稍候...";
+
+        try {
+            const pdf = new jsPDF('p', 'mm', 'a4');
+            for (let i = 0; i < sheets.length; i++) {
+                const clone = sheets[i].cloneNode(true);
+                clone.style.transform = "none";
+                hidden.appendChild(clone);
+                
+                const canvas = await html2canvas(clone, { scale: 2, useCORS: true }); 
+                hidden.removeChild(clone);
+                
+                const imgData = canvas.toDataURL('image/jpeg', 0.85);
+                if (i > 0) pdf.addPage();
+                pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297);
+            }
+            pdf.save('大腦體操_認知轉換排列.pdf');
+            showMessage("✅ PDF 下載完成！", "success");
+        } catch (e) {
+            console.error(e);
+            showMessage("轉換 PDF 時發生錯誤。建議使用瀏覽器的「直接列印 -> 另存 PDF」。", "error");
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "📱 下載 PDF";
+            document.getElementById('loadingOverlay').style.display = 'none';
+        }
+    }
+
+    window.addEventListener('resize', updateScale);
+    window.onload = startGeneration;
+</script>
+
+</body>
+</html>
