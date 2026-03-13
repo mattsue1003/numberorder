@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>大腦體操 - 數字序列排列 桌遊產生器</title>
+    <title>大腦體操 - 數字排列快手 桌遊產生器</title>
     
     <!-- 引入 PDF 轉換套件 -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -210,7 +210,7 @@
 <div class="top-banner no-print"></div>
 
 <div class="controls no-print">
-    <h2>🧩 桌遊產生器：認知轉換排列</h2>
+    <h2>🧩 桌遊產生器：數字排列快手</h2>
     <div style="font-weight: bold; margin-bottom: 12px; font-size: 1.1rem;">
         <a href="https://www.facebook.com/profile.php?id=100063748491881" target="_blank" style="color: var(--primary-color); text-decoration: none;">設計者：鍾孟修 職能治療師</a>
     </div>
@@ -225,7 +225,7 @@
     <div class="control-grid">
         <div class="control-group">
             <label>📝 牌卡標題</label>
-            <input type="text" id="titleInput" value="認知轉換排列挑戰">
+            <input type="text" id="titleInput" value="數字排列快手">
         </div>
         <div class="control-group">
             <label>🔢 題目長度 (1~5張牌)</label>
@@ -500,7 +500,7 @@
                 if (i > 0) pdf.addPage();
                 pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297);
             }
-            pdf.save('大腦體操_認知轉換排列.pdf');
+            pdf.save('大腦體操_數字排列快手.pdf');
             showMessage("✅ PDF 下載完成！", "success");
         } catch (e) {
             console.error(e);
